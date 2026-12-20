@@ -1,0 +1,187 @@
+Рубежный контроль №2 по курсу ПиК ЯП
+Выполнил: студент группы ИУ5-36Б Власенко Никита Александрович. Вариант Д12
+Рефакторинг программы РК1
+Вычисления Д1, Д2 и Д3 вынесены в отдельные функции task_d1, task_d2, task_d3. Каждая получает данные через параметры и возвращает результат — ничего не читает из глобальных переменных и ничего не печатает. В main() остались только исходные данные и вывод. Классы оформлены через dataclass. Группировка средств разработки по языку (связь 1:M) вынесена в group_by_language, связи M:M задаются отдельным списком LangTool. Логика не менялась: сохранены округление средней цены до 2 знаков и порядок элементов, поэтому вывод совпадает с РК1.
+Программа / rk2.py
+from collections import defaultdict
+from dataclasses import dataclass
+from operator import itemgetter
+
+
+@dataclass
+class Language:
+    """Язык программирования (Класс 1)."""
+    id: int
+    name: str
+
+
+@dataclass
+class Tool:
+    """Средство разработки (Класс 2, сторона «много»)."""
+    id: int
+    name: str
+    price: int      # количественный признак (цена лицензии)
+    lang_id: int    # для связи один-ко-многим
+
+
+@dataclass
+class LangTool:
+    """Связь многие-ко-многим (Язык — Средство разработки)."""
+    lang_id: int
+    tool_id: int
+
+
+def group_by_language(tools):
+    """Группировка средств разработки по коду языка (1:M)."""
+    groups = defaultdict(list)
+    for tool in tools:
+        groups[tool.lang_id].append(tool)
+    return groups
+
+
+def task_d1(languages, tools):
+    """Д1: средства разработки на «Studio» и их языки (связь 1:M)."""
+    groups = group_by_language(tools)
+    return [
+        (tool.name, lang.name)
+        for lang in languages
+        for tool in groups[lang.id]
+        if tool.name.endswith('Studio')
+    ]
+
+
+def task_d2(languages, tools):
+    """Д2: языки в порядке убывания средней цены средств разработки (1:M)."""
+    groups = group_by_language(tools)
+    averages = []
+    for lang in languages:
+        lang_tools = groups[lang.id]
+        if lang_tools:
+            average = round(sum(t.price for t in lang_tools) / len(lang_tools), 2)
+            averages.append((lang.name, average))
+    return sorted(averages, key=itemgetter(1), reverse=True)
+
+
+def task_d3(languages, tools, links):
+    """Д3: средства разработки для языков на «А» по связи многие-ко-многим."""
+    names = {tool.id: tool.name for tool in tools}
+    by_language = defaultdict(list)
+    for link in links:
+        if link.tool_id in names:
+            by_language[link.lang_id].append(names[link.tool_id])
+    return {
+        lang.name: by_language[lang.id]
+        for lang in languages
+        if lang.name.startswith('А')  # русская «А»
+    }
+
+
+def main():
+    languages = [
+        Language(1, 'Python'),
+        Language(2, 'Java'),
+        Language(3, 'Ассемблер'),
+        Language(4, 'Ада'),
+        Language(5, 'C++'),
+    ]
+
+    tools = [
+        Tool(1, 'PyCharm', 10000, 1),
+        Tool(2, 'IntelliJ IDEA', 15000, 2),
+        Tool(3, 'Visual Studio', 20000, 5),
+        Tool(4, 'Android Studio', 0, 2),
+        Tool(5, 'Eclipse', 0, 2),
+        Tool(6, 'Code::Blocks', 0, 5),
+        Tool(7, 'GNAT Studio', 0, 4),
+    ]
+
+    links = [
+        LangTool(1, 1),  # Python — PyCharm
+        LangTool(1, 2),  # Python — IntelliJ IDEA
+        LangTool(2, 2),  # Java — IntelliJ IDEA
+        LangTool(2, 3),  # Java — Visual Studio
+        LangTool(2, 4),  # Java — Android Studio
+        LangTool(2, 5),  # Java — Eclipse
+        LangTool(3, 6),  # Ассемблер — Code::Blocks
+        LangTool(4, 7),  # Ада — GNAT Studio
+        LangTool(4, 3),  # Ада — Visual Studio
+        LangTool(5, 3),  # C++ — Visual Studio
+        LangTool(5, 6),  # C++ — Code::Blocks
+    ]
+
+    print('Задание Д1')
+    print(task_d1(languages, tools))
+    print('\nЗадание Д2')
+    print(task_d2(languages, tools))
+    print('\nЗадание Д3')
+    print(task_d3(languages, tools, links))
+
+
+if __name__ == '__main__':
+    main()
+
+    Модульные тесты / test_rk2.py
+Д1. В выборку попадает только «GNAT Studio». «Studio Code» не подходит, так как «Studio» стоит не в конце названия. Язык без средств разработки не мешает выборке.
+Д2. Средняя цена для «Ады» равна (4000 + 6001 + 0) / 3 = 3333,666… → округляется до 3333.67. Первым идёт Python со средней ценой 8000. «Ассемблер» без средств разработки пропускается.
+Д3. Для «Ады» важен порядок связей (PyCharm идёт раньше GNAT Studio). Ссылка на несуществующее средство игнорируется. У «Ассемблера» список пуст, Python исключён (не на «А»).
+import unittest
+
+from rk2 import Language, Tool, LangTool, task_d1, task_d2, task_d3
+
+
+class TestRK2(unittest.TestCase):
+    def setUp(self):
+        self.languages = [
+            Language(1, 'Ада'),        # на «А»
+            Language(2, 'Python'),
+            Language(3, 'Ассемблер'),  # на «А», без средств разработки
+        ]
+        self.tools = [
+            Tool(10, 'GNAT Studio', 4000, 1),
+            Tool(20, 'Studio Code', 6001, 1),  # «Studio» не в конце — не подходит для Д1
+            Tool(25, 'Ada IDE', 0, 1),
+            Tool(30, 'PyCharm', 8000, 2),
+        ]
+
+    def test_d1_tool_suffix(self):
+        result = task_d1(self.languages, self.tools)
+        self.assertEqual(result, [('GNAT Studio', 'Ада')])
+
+    def test_d2_average_descending(self):
+        result = task_d2(self.languages, self.tools)
+        # Ада: (4000 + 6001 + 0) / 3 = 3333.666... -> 3333.67
+        self.assertEqual(result, [('Python', 8000.0), ('Ада', 3333.67)])
+
+    def test_d3_language_prefix(self):
+        links = [
+            LangTool(1, 30),  # Ада — PyCharm
+            LangTool(1, 10),  # Ада — GNAT Studio
+            LangTool(2, 30),  # Python — не на «А», исключается
+            LangTool(3, 99),  # несуществующее средство — игнорируется
+        ]
+        result = task_d3(self.languages, self.tools, links)
+        self.assertEqual(result, {'Ада': ['PyCharm', 'GNAT Studio'], 'Ассемблер': []})
+
+
+if __name__ == '__main__':
+    unittest.main()
+    Результат запуска
+Оба файла лежат в одной папке. Запуск тестов:
+python3 -m unittest -v test_rk2
+test_d1_tool_suffix (test_rk2.TestRK2.test_d1_tool_suffix) ... ok
+test_d2_average_descending (test_rk2.TestRK2.test_d2_average_descending) ... ok
+test_d3_language_prefix (test_rk2.TestRK2.test_d3_language_prefix) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.001s
+
+OK
+Все три теста прошли. Запуск python3 rk2.py даёт вывод, совпадающий с РК1:
+Задание Д1
+[('Android Studio', 'Java'), ('GNAT Studio', 'Ада'), ('Visual Studio', 'C++')]
+
+Задание Д2
+[('Python', 10000.0), ('C++', 10000.0), ('Java', 5000.0), ('Ада', 0.0)]
+
+Задание Д3
+{'Ассемблер': ['Code::Blocks'], 'Ада': ['GNAT Studio', 'Visual Studio']}
